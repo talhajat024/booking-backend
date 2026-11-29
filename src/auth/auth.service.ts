@@ -58,7 +58,7 @@ export class AuthService {
             })
         }
 
-        const payload = {sub:user.id, role:user.role};
+        const payload = {sub:user.id,name: user.name, role:user.role};
         const expiresIn = dto.rememberMe ? '7d' : '1d';
         return {access_token:await this.jwtService.signAsync(payload,{expiresIn})};
     }
