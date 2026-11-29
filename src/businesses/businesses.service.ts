@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Business } from './business.entity';
 import { CreateBusinessDto } from './dto/create-business.dto';
+import { UpdateBusinessDto } from './dto/update-business.dto';
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
 
 @Injectable()
@@ -23,4 +24,12 @@ export class BusinessesService {
   if (business.ownerId !== ownerId) throw new ForbiddenException('Not your business');
   return business;
 }
+
+    async update(businessId:number,ownerId:number,dto:UpdateBusinessDto){
+      const business = await this.assertOwner(businessId,ownerId);
+      console.log("mutated object is:",business," and mutating object is:",dto);
+      Object.assign(business,dto);
+      console.log(business);
+      return this.businesses.save(business);
+    }
 }

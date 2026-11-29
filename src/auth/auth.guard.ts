@@ -8,7 +8,7 @@ import {
   import { Request } from 'express';
 
   export interface AuthRequest extends Request {
-    user: { sub: number; role: string };
+    user: { sub: number;name: string; role: string };
   }
   
   @Injectable()
