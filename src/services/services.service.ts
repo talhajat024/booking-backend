@@ -1,9 +1,20 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable,NotFoundException,ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {BusinessesService} from '../businesses/businesses.service';
 import {CreateServiceDto} from './dto/create-service.dto';
+import { UpdateServiceDto } from './dto/update-service.dto';
 import { Service } from './service.entity';
+import { Business } from '../businesses/business.entity';
+
+export type ServiceListItem={
+    id:number;
+    name:string;
+    durationMinutes:number;
+    price:number;
+    businessId:number;
+    businessName:string;
+}
 
 @Injectable()
 export class ServicesService {
@@ -21,4 +32,54 @@ export class ServicesService {
     findById(id: number) {
     return this.services.findOneBy({ id });
     }
+    
+    async update(id:number,ownerId:number, dto:UpdateServiceDto){
+        const service = await this.findById(id);
+        if(!service) throw new NotFoundException('Service not found');
+        await this.businessesService.assertOwner(service.businessId,ownerId);
+        Object.assign(service,dto);
+        return this.services.save(service);
+    }
+
+    async remove(id:number,ownerId:number){
+        const service = await this.findById(id);
+        if(!service) throw new NotFoundException('Service Not Found');
+        await this.businessesService.assertOwner(service.businessId,ownerId);
+
+        try{
+             await this.services.delete(id);
+        }
+        catch(err){
+            console.log("error in removing service is:",err);
+           const code = (err as { driverError?: { code?: string } }).driverError?.code;
+           if(code === '23503'){
+            throw new ConflictException("This service has bookings and can't be deleted.");
+           }
+           throw err;
+        }
+        return {message:'Service deleted'};
+    }
+
+    // search 
+    async search(q?: string): Promise<ServiceListItem[]> {
+    const qb = this.services
+        .createQueryBuilder('s')
+        .innerJoin(Business, 'b', 'b.id = s.businessId')
+        .select('s.id', 'id')
+        .addSelect('s.name', 'name')
+        .addSelect('s.durationMinutes', 'durationMinutes')
+        .addSelect('s.price', 'price')
+        .addSelect('s.businessId', 'businessId')
+        .addSelect('b.name', 'businessName')
+        .orderBy('s.name', 'ASC');
+
+    const term = q?.trim();
+    if (term) {
+        qb.where('(s.name ILIKE :t OR b.name ILIKE :t)', { t: `%${term}%` });
+    }
+
+    const rows = await qb.getRawMany<Omit<ServiceListItem, 'price'> & { price: string }>();
+    return rows.map((r) => ({ ...r, price: Number(r.price) }));
+    }
+
 }

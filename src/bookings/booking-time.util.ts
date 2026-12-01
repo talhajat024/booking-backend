@@ -25,3 +25,11 @@ export function formatLocal(date: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${date.getUTCFullYear()}-${p(date.getUTCMonth() + 1)}-${p(date.getUTCDate())} ${p(date.getUTCHours())}:${p(date.getUTCMinutes())}:00`;
 }
+
+// "Now" as a plain calendar value, in the same terms parseLocal uses
+export function nowLocal(): Date {
+  const n = new Date();
+  return new Date(
+    Date.UTC(n.getFullYear(), n.getMonth(), n.getDate(), n.getHours(), n.getMinutes()),
+  );
+}

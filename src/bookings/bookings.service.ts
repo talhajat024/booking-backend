@@ -6,7 +6,7 @@ import { Booking } from './booking.entity';
 import {CreateBookingDto} from "./dto/create-booking.dto";
 import {ServicesService} from "../services/services.service";
 import {AvailabilityService} from "../availability/availability.service";
-import { parseLocal,formatLocal } from './booking-time.util';
+import { parseLocal,formatLocal,nowLocal } from './booking-time.util';
 import { BusinessesService } from '../businesses/businesses.service';
 
 @Injectable()
@@ -30,6 +30,9 @@ export class BookingsService {
         if(!start){
             throw new BadRequestException("Invalid date ot time");
         }
+        if (start.getTime() < nowLocal().getTime()) {
+            throw new BadRequestException("Cannot book a time in the past");
+        }
         const end = new Date(start.getTime() + service.durationMinutes * 60_000);
 
         // slot must stay within the same day
@@ -44,6 +47,11 @@ export class BookingsService {
         const endHM = formatLocal(end).slice(11,16);
         if(!sameDay || startHM < hours.startTime.slice(0,5) || endHM > hours.endTime.slice(0,5)){
             throw new BadRequestException("Slot is outside working hours");
+        }
+        const toMin = (t:string)=> Number(t.slice(0,2)) * 60 + Number(t.slice(3,5));
+        const onGrid = (toMin(startHM) - toMin(hours.startTime)) % service.durationMinutes === 0;
+        if(!onGrid){
+            throw new BadRequestException("Start time must match an available slot");
         }
 
         const booking = this.bookingRepo.create({
@@ -137,11 +145,14 @@ export class BookingsService {
              start: toMin(b.startTime.slice(11)),
             end: toMin(b.endTime.slice(11)),
             }));
-
+            
+        const now = nowLocal().getTime();
         const slots:{start:string, end:string} []=[];
-        for(let m= open;m+step <= close; m+= step){
+
+        for (let m = open; m + step <= close; m += step) {
+            const isPast = day.getTime() + m * 60_000 < now;
             const clash = busy.some((b) => m < b.end && m + step > b.start);
-            if (!clash) slots.push({ start: hm(m), end: hm(m + step) });  
+            if (!clash && !isPast) slots.push({ start: hm(m), end: hm(m + step) });
         }
         return slots;
     }
