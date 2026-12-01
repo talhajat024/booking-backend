@@ -25,6 +25,8 @@ CREATE TABLE businesses (
   owner_id INTEGER NOT NULL REFERENCES users(id),
   name VARCHAR(150) NOT NULL,
   description TEXT,
+  category VARCHAR(30) NOT NULL DEFAULT 'other'
+    CHECK (category IN ('home', 'professional', 'creative', 'health', 'education', 'events', 'other')),
   created_at TIMESTAMP DEFAULT NOW()
 );
 

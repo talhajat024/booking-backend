@@ -1,4 +1,5 @@
 import { Column,CreateDateColumn, Entity,JoinColumn,ManyToOne,PrimaryGeneratedColumn } from "typeorm";
+import type { BusinessCategory } from './business-category';
 import { User } from "../users/user.entity";
 
 @Entity('businesses')
@@ -22,5 +23,8 @@ export class Business{
 
     @CreateDateColumn({name:'created_at'})
     createdAt:Date;
+
+    @Column({ type: 'varchar', length: 30, default: 'other' })
+    category: BusinessCategory;
 
 }
