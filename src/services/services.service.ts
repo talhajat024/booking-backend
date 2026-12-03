@@ -6,14 +6,22 @@ import {CreateServiceDto} from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import { Service } from './service.entity';
 import { Business } from '../businesses/business.entity';
+import type { BusinessCategory } from '../businesses/business-category';
+import type { PriceUnit } from './price-unit';
+
 
 export type ServiceListItem={
     id:number;
     name:string;
     durationMinutes:number;
     price:number;
+    priceUnit: PriceUnit;
+    isFeatured:boolean;
     businessId:number;
     businessName:string;
+    businessCategory: BusinessCategory;
+    businessCity: string | null;
+    businessVerified: boolean;
 }
 
 @Injectable()
@@ -61,7 +69,7 @@ export class ServicesService {
     }
 
     // search 
-    async search(q?: string): Promise<ServiceListItem[]> {
+    async search(q?: string,category?: BusinessCategory): Promise<ServiceListItem[]> {
     const qb = this.services
         .createQueryBuilder('s')
         .innerJoin(Business, 'b', 'b.id = s.businessId')
@@ -71,11 +79,19 @@ export class ServicesService {
         .addSelect('s.price', 'price')
         .addSelect('s.businessId', 'businessId')
         .addSelect('b.name', 'businessName')
+        .addSelect('b.category', 'businessCategory')
+        .addSelect('s.priceUnit', 'priceUnit')
+        .addSelect('s.isFeatured', 'isFeatured')
+        .addSelect('b.city', 'businessCity')
+        .addSelect('b.isVerified', 'businessVerified')
         .orderBy('s.name', 'ASC');
 
     const term = q?.trim();
     if (term) {
-        qb.where('(s.name ILIKE :t OR b.name ILIKE :t)', { t: `%${term}%` });
+        qb.andWhere('(s.name ILIKE :t OR b.name ILIKE :t)', { t: `%${term}%` });
+    }
+    if (category) {
+        qb.andWhere('b.category = :category', { category });
     }
 
     const rows = await qb.getRawMany<Omit<ServiceListItem, 'price'> & { price: string }>();

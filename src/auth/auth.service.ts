@@ -92,6 +92,7 @@ export class AuthService {
 
          user.verificationTokenHash = hash;
          user.verificationExpiresAt = expiresAt;
+         await this.userService.save(user); 
          await this.mailService.sendVerificationEmail(user.email,token);
 
          return reply;

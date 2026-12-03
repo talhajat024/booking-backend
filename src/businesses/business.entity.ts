@@ -21,10 +21,17 @@ export class Business{
     @Column({nullable:true})
     description:string;
 
+     @Column({ type: 'varchar', length: 30, default: 'other' })
+    category: BusinessCategory;
+
+    @Column({ type: 'varchar', length: 100, nullable: true })
+    city: string | null;
+    
+    @Column({ name: 'is_verified', default: false })
+    isVerified: boolean;
+
     @CreateDateColumn({name:'created_at'})
     createdAt:Date;
 
-    @Column({ type: 'varchar', length: 30, default: 'other' })
-    category: BusinessCategory;
 
 }

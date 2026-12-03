@@ -1,4 +1,6 @@
-import {IsInt,IsNotEmpty,IsNumber,Min} from 'class-validator';
+import {IsIn,IsInt,IsNotEmpty,IsNumber,IsOptional,Min} from 'class-validator';
+import { PRICE_UNITS } from '../price-unit';
+import type { PriceUnit } from '../price-unit';
 
 export class CreateServiceDto{
     @IsNotEmpty()
@@ -11,5 +13,9 @@ export class CreateServiceDto{
     @IsNumber({maxDecimalPlaces:2})
     @Min(0)
     price:number;
+
+    @IsOptional()
+    @IsIn(PRICE_UNITS)
+    priceUnit?: PriceUnit;
 
 }

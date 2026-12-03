@@ -6,6 +6,7 @@ import {RolesGuard} from '../auth/roles.guard';
 import {CreateServiceDto} from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import {ServicesService} from './services.service';
+import { SearchServicesDto } from './dto/search-services.dto';
 
 @Controller()
 export class ServicesController {
@@ -38,8 +39,8 @@ export class ServicesController {
     }
 
     @Get('services')
-    search(@Query('q') q?:string){
-        return this.servicesService.search(q);
+    search(@Query() query: SearchServicesDto){
+        return this.servicesService.search(query.q,query.category);
     }
     
 }

@@ -1,4 +1,5 @@
 import {Column,CreateDateColumn,Entity,PrimaryGeneratedColumn} from 'typeorm';
+import type { PriceUnit } from './price-unit';
 
 @Entity('services')
 export class Service {
@@ -22,6 +23,12 @@ export class Service {
         transformer:{ to:(v:number)=> v,from:(v:string)=> parseFloat(v) },
     })
     price:number;
+
+    @Column({ name: 'price_unit', type: 'varchar', length: 20, default: 'session' })
+    priceUnit: PriceUnit;
+    
+    @Column({ name: 'is_featured', default: false })
+    isFeatured: boolean;
 
     @CreateDateColumn({name:'created_at'})
     createdAt:Date;

@@ -27,7 +27,9 @@ CREATE TABLE businesses (
   description TEXT,
   category VARCHAR(30) NOT NULL DEFAULT 'other'
     CHECK (category IN ('home', 'professional', 'creative', 'health', 'education', 'events', 'other')),
-  created_at TIMESTAMP DEFAULT NOW()
+  city VARCHAR(100),
+  is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW(),
 );
 
 CREATE TABLE services (
@@ -36,6 +38,9 @@ CREATE TABLE services (
   name VARCHAR(150) NOT NULL,
   duration_minutes INTEGER NOT NULL,
   price NUMERIC(10, 2) NOT NULL,
+  price_unit VARCHAR(20) NOT NULL DEFAULT 'session'
+    CHECK (price_unit IN ('hour', 'project', 'session', 'visit')),
+  is_featured BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP DEFAULT NOW()
 );
 
