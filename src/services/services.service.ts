@@ -4,10 +4,12 @@ import { Repository } from 'typeorm';
 import {BusinessesService} from '../businesses/businesses.service';
 import {CreateServiceDto} from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
+import {SearchServicesDto} from './dto/search-services.dto';
 import { Service } from './service.entity';
 import { Business } from '../businesses/business.entity';
 import type { BusinessCategory } from '../businesses/business-category';
 import type { PriceUnit } from './price-unit';
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
 
 
 export type ServiceListItem={
@@ -22,11 +24,24 @@ export type ServiceListItem={
     businessCategory: BusinessCategory;
     businessCity: string | null;
     businessVerified: boolean;
+    avgRating: number | null;
+    reviewCount: number;
+    imageUrl: string | null;
 }
+
+export type ServicePage={
+    items:ServiceListItem[];
+    total:number;
+    page:number;
+    limit:number;
+}
+
+const AVG_RATING = '(SELECT AVG(r.rating) FROM reviews r WHERE r.service_id = s.id)';
+const REVIEW_COUNT = '(SELECT COUNT(*) FROM reviews r WHERE r.service_id = s.id)';
 
 @Injectable()
 export class ServicesService {
-    constructor(@InjectRepository(Service) private services:Repository<Service>,private businessesService:BusinessesService) {}
+    constructor(@InjectRepository(Service) private services:Repository<Service>,private businessesService:BusinessesService,private cloudinary: CloudinaryService,) {}
 
     async create(businessId:number,ownerId:number,dto:CreateServiceDto){
         await this.businessesService.assertOwner(businessId,ownerId);
@@ -65,11 +80,19 @@ export class ServicesService {
            }
            throw err;
         }
+        if (service.imagePublicId) {
+            await this.cloudinary.deleteImage(service.imagePublicId).catch((e) =>
+                console.error('Failed to delete image', e),
+            );
+        }
         return {message:'Service deleted'};
     }
 
     // search 
-    async search(q?: string,category?: BusinessCategory): Promise<ServiceListItem[]> {
+    async search(filters: SearchServicesDto): Promise<ServicePage> {
+    
+    const { q, category,city, minPrice, maxPrice, minRating, sort = 'popular', page = 1, limit = 12 } = filters;
+
     const qb = this.services
         .createQueryBuilder('s')
         .innerJoin(Business, 'b', 'b.id = s.businessId')
@@ -84,18 +107,110 @@ export class ServicesService {
         .addSelect('s.isFeatured', 'isFeatured')
         .addSelect('b.city', 'businessCity')
         .addSelect('b.isVerified', 'businessVerified')
-        .orderBy('s.name', 'ASC');
+        .addSelect(AVG_RATING, 'avgRating')
+        .addSelect(REVIEW_COUNT, 'reviewCount')
+        .addSelect('s.imageUrl', 'imageUrl');
 
     const term = q?.trim();
-    if (term) {
+     if (term) {
         qb.andWhere('(s.name ILIKE :t OR b.name ILIKE :t)', { t: `%${term}%` });
     }
     if (category) {
         qb.andWhere('b.category = :category', { category });
     }
-
-    const rows = await qb.getRawMany<Omit<ServiceListItem, 'price'> & { price: string }>();
-    return rows.map((r) => ({ ...r, price: Number(r.price) }));
+    if (city) {
+    qb.andWhere('b.city = :city', { city });
+    }
+    if (minPrice !== undefined) {
+        qb.andWhere('s.price >= :minPrice', { minPrice });
+    }
+    if (maxPrice !== undefined) {
+        qb.andWhere('s.price <= :maxPrice', { maxPrice });
+    }
+    if (minRating !== undefined) {
+        qb.andWhere(`${AVG_RATING} >= :minRating`, { minRating });
     }
 
+    const total = await qb.getCount();
+
+
+    switch (sort) {
+        case 'rating':
+            qb.orderBy(AVG_RATING, 'DESC', 'NULLS LAST').addOrderBy(REVIEW_COUNT, 'DESC');
+            break;
+        case 'price_asc':
+            qb.orderBy('s.price', 'ASC');
+            break;
+        case 'price_desc':
+            qb.orderBy('s.price', 'DESC');
+            break;
+        case 'newest':
+            qb.orderBy('s.createdAt', 'DESC');
+            break;
+        default: // popular = most reviews first
+            qb.orderBy(REVIEW_COUNT, 'DESC').addOrderBy('s.name', 'ASC');
+    }
+    qb.addOrderBy('s.id', 'ASC'); 
+    qb.offset((page - 1) * limit).limit(limit);
+
+    const rows = await qb.getRawMany<
+        Omit<ServiceListItem, 'price' | 'avgRating' | 'reviewCount'> & {
+            price: string;
+            avgRating: string | null;
+            reviewCount: string;
+        }
+    >();
+
+    return {
+    items: rows.map((r) => ({
+        ...r,
+        price: Number(r.price),
+        avgRating: r.avgRating === null ? null : Math.round(Number(r.avgRating) * 10) / 10,
+        reviewCount: Number(r.reviewCount),
+    })),
+    total,
+    page,
+    limit,
+    };
+    }
+
+    async listCities(): Promise<string[]> {
+    const rows = await this.services
+        .createQueryBuilder('s')
+        .innerJoin(Business, 'b', 'b.id = s.businessId')
+        .select('DISTINCT b.city', 'city')
+        .where('b.city IS NOT NULL')
+        .orderBy('b.city', 'ASC')
+        .getRawMany<{ city: string }>();
+        return rows.map((r) => r.city);
+    }
+
+    async setImage(id:number,ownerId:number,file:Express.Multer.File){
+
+        const service = await this.findById(id);
+        if(!service) throw new NotFoundException('Service not found');
+        await this.businessesService.assertOwner(service.businessId,ownerId);
+
+        const uploaded = await this.cloudinary.uploadImage(file);
+        const oldPublicId = service.imagePublicId;
+
+        service.imageUrl = uploaded.url;
+        service.imagePublicId = uploaded.publicId;
+
+        let saved:Service;
+        try{
+            saved = await this.services.save(service);
+        }
+        catch(err){
+            await this.cloudinary.deleteImage(uploaded.publicId).catch(()=> undefined);
+            throw err;
+        }
+
+        if(oldPublicId){
+            await this.cloudinary.deleteImage(oldPublicId).catch((e)=> 
+            console.log('Failed to delete old image',e),
+        );
+        }
+        return saved;
+    }
 }

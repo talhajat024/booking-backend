@@ -1,4 +1,5 @@
-import { Controller,Body,Delete,Get,Param,ParseIntPipe,Patch,Post,Req,UseGuards,Query } from '@nestjs/common';
+import { Controller,Body,Delete,Get,Param,ParseIntPipe,Patch,Post,Req,UseGuards,Query,BadRequestException, UploadedFile, UseInterceptors  } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {AuthGuard} from '../auth/auth.guard';
 import type {AuthRequest} from '../auth/auth.guard';
 import {Roles} from '../auth/roles.decorator';
@@ -7,6 +8,9 @@ import {CreateServiceDto} from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import {ServicesService} from './services.service';
 import { SearchServicesDto } from './dto/search-services.dto';
+
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB
 
 @Controller()
 export class ServicesController {
@@ -40,7 +44,32 @@ export class ServicesController {
 
     @Get('services')
     search(@Query() query: SearchServicesDto){
-        return this.servicesService.search(query.q,query.category);
+        return this.servicesService.search(query);
     }
-    
+
+    @Get('services/cities')
+    cities() {
+        return this.servicesService.listCities();
+    }
+
+    @Post('services/:id/image')
+    @UseGuards(AuthGuard,RolesGuard)
+    @Roles('owner')
+    @UseInterceptors(
+        FileInterceptor('file', {
+        limits: { fileSize: MAX_IMAGE_BYTES },
+        fileFilter: (_req, file, cb) => {
+            if (!IMAGE_TYPES.includes(file.mimetype)) {
+                return cb(new BadRequestException('Only JPG, PNG or WebP images are allowed'), false);
+            }
+            cb(null, true);
+        },
+    }),
+    )
+    uploadImage( @Param('id', ParseIntPipe) id: number,
+    @Req() req: AuthRequest,
+    @UploadedFile() file: Express.Multer.File | undefined,){
+        if(!file) throw new BadRequestException('An image file is required (field name:file)');
+        return this.servicesService.setImage(id,req.user.sub,file);
+    }
 }

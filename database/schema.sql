@@ -29,7 +29,7 @@ CREATE TABLE businesses (
     CHECK (category IN ('home', 'professional', 'creative', 'health', 'education', 'events', 'other')),
   city VARCHAR(100),
   is_verified BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMP DEFAULT NOW(),
+  created_at TIMESTAMP DEFAULT NOW()
 );
 
 CREATE TABLE services (
@@ -41,6 +41,8 @@ CREATE TABLE services (
   price_unit VARCHAR(20) NOT NULL DEFAULT 'session'
     CHECK (price_unit IN ('hour', 'project', 'session', 'visit')),
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    image_url VARCHAR(500),
+  image_public_id VARCHAR(255),
   created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -69,3 +71,15 @@ CREATE TABLE bookings (
       tsrange(start_time, end_time) WITH &&
     ) WHERE (status <> 'cancelled')
 );
+
+CREATE TABLE reviews (
+  id SERIAL PRIMARY KEY,
+  booking_id INTEGER NOT NULL UNIQUE REFERENCES bookings(id),
+  customer_id INTEGER NOT NULL REFERENCES users(id),
+  service_id INTEGER NOT NULL REFERENCES services(id),
+  rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment TEXT,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_reviews_service_id ON reviews (service_id);

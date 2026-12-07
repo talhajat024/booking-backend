@@ -30,6 +30,12 @@ export class Service {
     @Column({ name: 'is_featured', default: false })
     isFeatured: boolean;
 
+    @Column({ name: 'image_url', type: 'varchar', length: 500, nullable: true })
+    imageUrl: string | null;
+    
+    @Column({ name: 'image_public_id', type: 'varchar', length: 255, nullable: true })
+    imagePublicId: string | null;
+
     @CreateDateColumn({name:'created_at'})
     createdAt:Date;
 }

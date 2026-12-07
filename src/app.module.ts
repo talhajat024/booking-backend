@@ -9,6 +9,7 @@ import { BusinessesModule } from './businesses/businesses.module';
 import { ServicesModule } from './services/services.module';
 import { AvailabilityModule } from './availability/availability.module';
 import { BookingsModule } from './bookings/bookings.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
 @Module({
   imports: [
@@ -33,7 +34,8 @@ import { BookingsModule } from './bookings/bookings.module';
     BusinessesModule,
     ServicesModule,
     AvailabilityModule,
-    BookingsModule
+    BookingsModule,
+    ReviewsModule
   ],
   controllers: [AppController],
   providers: [AppService],
