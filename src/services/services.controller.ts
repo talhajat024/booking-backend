@@ -52,6 +52,11 @@ export class ServicesController {
         return this.servicesService.listCities();
     }
 
+    @Get('services/:id')
+    detail(@Param('id', ParseIntPipe) id: number) {
+        return this.servicesService.findDetail(id);
+    }
+
     @Post('services/:id/image')
     @UseGuards(AuthGuard,RolesGuard)
     @Roles('owner')

@@ -27,6 +27,7 @@ export type ServiceListItem={
     avgRating: number | null;
     reviewCount: number;
     imageUrl: string | null;
+    businessDescription?: string | null;
 }
 
 export type ServicePage={
@@ -183,6 +184,41 @@ export class ServicesService {
         .orderBy('b.city', 'ASC')
         .getRawMany<{ city: string }>();
         return rows.map((r) => r.city);
+    }
+
+    async findDetail(id:number):Promise<ServiceListItem>{
+
+        const row = await this.services
+        .createQueryBuilder('s')
+        .innerJoin(Business,'b','b.id = s.businessId')
+        .select('s.id','id')
+        .addSelect('s.name', 'name')
+        .addSelect('s.durationMinutes', 'durationMinutes')
+        .addSelect('s.price', 'price')
+        .addSelect('s.priceUnit', 'priceUnit')
+        .addSelect('s.isFeatured', 'isFeatured')
+        .addSelect('s.businessId', 'businessId')
+        .addSelect('b.name', 'businessName')
+        .addSelect('b.category', 'businessCategory')
+        .addSelect('b.city', 'businessCity')
+        .addSelect('b.isVerified', 'businessVerified')
+        .addSelect('b.description', 'businessDescription')
+        .addSelect(AVG_RATING, 'avgRating')
+        .addSelect(REVIEW_COUNT, 'reviewCount')
+        .addSelect('s.imageUrl', 'imageUrl')
+        .where('s.id = :id',{id})
+        .getRawOne<Omit<ServiceListItem, 'price' | 'avgRating' | 'reviewCount'> & {
+                    price: string;
+                    avgRating: string | null;
+                    reviewCount: string;
+                }>();
+        if(!row) throw new NotFoundException('Service not found');
+         return {
+            ...row,
+            price: Number(row.price),
+            avgRating: row.avgRating === null ? null : Math.round(Number(row.avgRating) * 10) / 10,
+            reviewCount: Number(row.reviewCount),
+        };
     }
 
     async setImage(id:number,ownerId:number,file:Express.Multer.File){
