@@ -8,6 +8,27 @@ import {ServicesService} from "../services/services.service";
 import {AvailabilityService} from "../availability/availability.service";
 import { parseLocal,formatLocal,nowLocal } from './booking-time.util';
 import { BusinessesService } from '../businesses/businesses.service';
+import { Service } from '../services/service.entity';
+import { Business } from '../businesses/business.entity';
+import type { PriceUnit } from '../services/price-unit';
+
+export type BookingStatus = 'upcoming' | 'completed' | 'cancelled';
+
+export type BookingListItem = {
+    id:number;
+    startTime:string;
+    endTime:string;
+    status:BookingStatus;
+    serviceId:number;
+    serviceName:string;
+    price:number;
+    priceUnit:PriceUnit;
+    imageUrl:string | null;
+    businessId:number;
+    businessName:string;
+    businessCity:string | null;
+    businessVerified:boolean;
+};
 
 @Injectable()
 export class BookingsService {
@@ -78,11 +99,51 @@ export class BookingsService {
         }
     }
 
-    findForCustomer(customerId: number) {
-         return this.bookingRepo.find({
-            where: { customerId },
-            order: { startTime: 'ASC' },
-         });
+    // findForCustomer(customerId: number) {
+    //      return this.bookingRepo.find({
+    //         where: { customerId },
+    //         order: { startTime: 'ASC' },
+    //      });
+    // }
+
+    async findForCustomer(customerId: number): Promise<BookingListItem[]> {
+        const rows = await this.bookingRepo
+        .createQueryBuilder('bk')
+        .innerJoin(Service, 's', 's.id = bk.serviceId')
+        .innerJoin(Business, 'b', 'b.id = bk.businessId')
+        .select('bk.id', 'id')
+        .addSelect('bk.startTime', 'startTime')
+        .addSelect('bk.endTime', 'endTime')
+        .addSelect('bk.status', 'status')
+        .addSelect('s.id', 'serviceId')
+        .addSelect('s.name', 'serviceName')
+        .addSelect('s.price', 'price')
+        .addSelect('s.priceUnit', 'priceUnit')
+        .addSelect('s.imageUrl', 'imageUrl')
+        .addSelect('b.id', 'businessId')
+        .addSelect('b.name', 'businessName')
+        .addSelect('b.city', 'businessCity')
+        .addSelect('b.isVerified', 'businessVerified')
+        .where('bk.customerId = :customerId', { customerId })
+        .orderBy('bk.startTime', 'DESC')
+        .getRawMany<
+            Omit<BookingListItem, 'price' | 'status'> & {
+                price: string;
+                status: string;
+            }
+        >();
+
+        const now = formatLocal(nowLocal());
+        return rows.map((r) => ({
+            ...r,
+            price: Number(r.price),
+            status:
+                r.status === 'cancelled'
+                    ? 'cancelled'
+                    : r.endTime < now
+                      ? 'completed'
+                      : 'upcoming',
+        }));
     }
 
     async findForBusiness(businessId: number,ownerId:number) {

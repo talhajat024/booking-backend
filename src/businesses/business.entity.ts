@@ -33,5 +33,4 @@ export class Business{
     @CreateDateColumn({name:'created_at'})
     createdAt:Date;
 
-
 }
