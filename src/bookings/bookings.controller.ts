@@ -5,6 +5,7 @@ import {Roles} from '../auth/roles.decorator';
 import type {AuthRequest} from "../auth/auth.guard";
 import {BookingsService} from "./bookings.service";
 import {CreateBookingDto} from "./dto/create-booking.dto";
+import { CancelBookingDto } from './dto/cancel-booking.dto';
 
 @Controller('bookings')
 export class BookingsController {
@@ -39,8 +40,9 @@ export class BookingsController {
     cancel(
       @Req() req: AuthRequest,
       @Param('id', ParseIntPipe) id: number,
+      @Body() dto:CancelBookingDto
     ) {
-      return this.bookingsService.cancel(id, req.user);
+      return this.bookingsService.cancel(id, req.user,dto.reason);
     }
 
     @Get('slots')

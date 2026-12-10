@@ -24,6 +24,9 @@ export class Booking{
     @Column()
     status:string;
 
+    @Column({ type: 'varchar', length: 500, name: 'cancellation_reason', nullable: true })
+    cancellationReason: string | null;
+
     @CreateDateColumn({name:'created_at'})
     createdAt:Date;
 

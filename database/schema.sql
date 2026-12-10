@@ -63,6 +63,7 @@ CREATE TABLE bookings (
   start_time TIMESTAMP NOT NULL,
   end_time TIMESTAMP NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+  cancellation_reason VARCHAR(500),
   created_at TIMESTAMP DEFAULT NOW(),
   CHECK (end_time > start_time),
   CONSTRAINT no_overlapping_bookings

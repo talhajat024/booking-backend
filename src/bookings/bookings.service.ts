@@ -154,7 +154,8 @@ export class BookingsService {
         });
     }
 
-    async cancel(bookingId: number, user: {sub:number, role:string}) {
+    async cancel(bookingId: number, user: {sub:number, role:string},reason?:string) {
+
         const booking = await this.bookingRepo.findOne({where:{id:bookingId}});
         if(!booking) throw new NotFoundException("Booking not found");
 
@@ -167,7 +168,11 @@ export class BookingsService {
         }
 
         if(booking.status === 'cancelled') throw new ConflictException("Booking is already cancelled");
+        if(booking.endTime < formatLocal(nowLocal())){
+            throw new BadRequestException("Past bookings can't be cancelled");
+        }
         booking.status = 'cancelled';
+        booking.cancellationReason = reason?.trim() ||  null;
         return this.bookingRepo.save(booking);
 
     }
