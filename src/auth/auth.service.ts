@@ -1,4 +1,4 @@
-import { ConflictException,Injectable,UnauthorizedException,BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ConflictException,Injectable,UnauthorizedException,BadRequestException, ForbiddenException,InternalServerErrorException } from '@nestjs/common';
 import { hashToken } from './verification-token.util';
 import { generateVerificationToken } from './verification-token.util';
 import { JwtService } from '@nestjs/jwt';
@@ -10,6 +10,9 @@ import { MailService } from '../mail/mail.service';
 import { repl } from '@nestjs/core';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { createHash } from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
+import type { TokenPayload } from 'google-auth-library';
+import { GoogleLoginDto } from './dto/google-login.dto';
 
 @Injectable()
 export class AuthService {
@@ -18,6 +21,8 @@ export class AuthService {
         private jwtService:JwtService,
         private mailService: MailService
     ) {}
+
+    private googleClient = new OAuth2Client();
 
     async register(dto:RegisterDto){
         const existing = await this.userService.findByEmail(dto.email);
@@ -46,7 +51,7 @@ export class AuthService {
     async login(dto:LoginDto)
     {
         const user = await this.userService.findByEmail(dto.email);
-        const valid = user && (await bcrypt.compare(dto.password,user.passwordHash));
+        const valid = user && user.passwordHash && (await bcrypt.compare(dto.password,user.passwordHash));
         if(!user || !valid) throw new UnauthorizedException('Invalid email or password');
 
         if(!user.emailVerified){
@@ -149,4 +154,63 @@ export class AuthService {
 
         return { message: 'Password updated. You can now log in.'};
     }
+
+    async googleLogin(dto:GoogleLoginDto){
+        const clientId = process.env.GOOGLE_CLIENT_ID;
+        if(!clientId) throw new InternalServerErrorException('Google login is not configured');
+
+        // verifies the signature, expiry and that the token was issued for our client ID
+        let payload:TokenPayload | undefined;
+        try{
+            const ticket = await this.googleClient.verifyIdToken({
+                idToken:dto.credential,
+                audience:clientId,
+            });
+            payload= ticket.getPayload();
+        }catch{
+            throw new UnauthorizedException('Invalid Google token'); 
+        }
+
+        if(!payload || !payload.email || !payload.email_verified){
+            throw new UnauthorizedException('Google account email is not verified');
+        }
+
+        let user = await this.userService.findByGoogleId(payload.sub);
+        if(!user){
+            const byEmail = await this.userService.findByEmail(payload.email);
+            if(byEmail){
+                byEmail.googleId = payload.sub;
+                if(!byEmail.emailVerified){
+
+                byEmail.passwordHash = null;
+                byEmail.emailVerified = true;
+                byEmail.verificationTokenHash = null;
+                byEmail.verificationExpiresAt = null;
+                }
+                user = await this.userService.save(byEmail);
+            }
+            else{
+                if(!dto.role){
+                    throw new BadRequestException({
+                    statusCode: 400,
+                    error: 'Bad Request',
+                    message: 'Choose a role to finish signing up',
+                    code: 'ROLE_REQUIRED',
+                });
+                }
+                 user = await this.userService.create({
+                name: payload.name ?? payload.email.split('@')[0],
+                email: payload.email,
+                googleId: payload.sub,
+                role: dto.role,
+                emailVerified: true,
+            });
+
+            }
+        }
+
+         const jwtPayload = { sub: user.id, name: user.name, role: user.role };
+        return { access_token: await this.jwtService.signAsync(jwtPayload, { expiresIn: '7d' }) };
+    }
+
 }

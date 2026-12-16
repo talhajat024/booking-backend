@@ -32,4 +32,8 @@ export class UsersService {
     return this.users.findOne({ where: { resetTokenHash: hash } });
     }
 
+    findByGoogleId(googleId: string) {
+    return this.users.findOneBy({ googleId });
+}
+
 }

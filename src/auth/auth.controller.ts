@@ -7,6 +7,7 @@ import { VerifyEmailDto } from './dto/verify-email.dto';
 import { ResendVerificationDto } from './dto/resend-verification.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { GoogleLoginDto } from './dto/google-login.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -52,5 +53,11 @@ export class AuthController {
     @HttpCode(200)
     resetPassword(@Body() dto: ResetPasswordDto) {
       return this.authService.resetPassword(dto);
+    }
+
+    @Post('google')
+    @HttpCode(200)
+    google(@Body() dto: GoogleLoginDto) {
+        return this.authService.googleLogin(dto);
     }
 }
