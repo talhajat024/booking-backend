@@ -28,6 +28,7 @@ export type BookingListItem = {
     businessName:string;
     businessCity:string | null;
     businessVerified:boolean;
+    reviewed:boolean;
 };
 
 @Injectable()
@@ -124,6 +125,7 @@ export class BookingsService {
         .addSelect('b.name', 'businessName')
         .addSelect('b.city', 'businessCity')
         .addSelect('b.isVerified', 'businessVerified')
+        .addSelect('EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = bk.id)', 'reviewed')
         .where('bk.customerId = :customerId', { customerId })
         .orderBy('bk.startTime', 'DESC')
         .getRawMany<
