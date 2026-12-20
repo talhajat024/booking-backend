@@ -31,6 +31,17 @@ export type BookingListItem = {
     reviewed:boolean;
 };
 
+export type StatValue = { value: number; change: number | null };
+
+export type OwnerStats = {
+  days: number;
+  upcomingBookings: number;
+  totalBookings: StatValue;
+  totalEarnings: StatValue;
+  totalCustomers: StatValue;
+  averageRating: { value: number | null; change: number | null };
+};
+
 @Injectable()
 export class BookingsService {
 
@@ -154,6 +165,100 @@ export class BookingsService {
             where: { businessId },
             order: { startTime: 'ASC' },
         });
+    }
+
+    async getOwnerStats(ownerId: number, days: number): Promise<OwnerStats> {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // local wall-clock "now", same convention as the rest of this service
+    const now = nowLocal();
+    const todayStart = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+    );
+    const periodEnd = todayStart + DAY_MS; // end of today
+    const periodStart = periodEnd - days * DAY_MS;
+    const prevStart = periodStart - days * DAY_MS;
+
+    const params = [
+        ownerId,
+        formatLocal(new Date(periodStart)),
+        formatLocal(new Date(periodEnd)),
+        formatLocal(new Date(prevStart)),
+        formatLocal(now),
+    ];
+
+    // FILTER (WHERE ...) lets one scan compute several conditional aggregates
+    const [b] = await this.bookingRepo.query<
+        {
+            curBookings: string;
+            prevBookings: string;
+            curCustomers: string;
+            prevCustomers: string;
+            curEarnings: string;
+            prevEarnings: string;
+            upcoming: string;
+        }[]
+    >(
+        `SELECT
+            COUNT(*) FILTER (WHERE bk.start_time >= $2::timestamp AND bk.start_time < $3::timestamp) AS "curBookings",
+            COUNT(*) FILTER (WHERE bk.start_time >= $4::timestamp AND bk.start_time < $2::timestamp) AS "prevBookings",
+            COUNT(DISTINCT bk.customer_id) FILTER (WHERE bk.start_time >= $2::timestamp AND bk.start_time < $3::timestamp) AS "curCustomers",
+            COUNT(DISTINCT bk.customer_id) FILTER (WHERE bk.start_time >= $4::timestamp AND bk.start_time < $2::timestamp) AS "prevCustomers",
+            COALESCE(SUM(s.price) FILTER (WHERE bk.start_time >= $2::timestamp AND bk.start_time < $3::timestamp AND bk.end_time < $5::timestamp), 0) AS "curEarnings",
+            COALESCE(SUM(s.price) FILTER (WHERE bk.start_time >= $4::timestamp AND bk.start_time < $2::timestamp AND bk.end_time < $5::timestamp), 0) AS "prevEarnings",
+            COUNT(*) FILTER (WHERE bk.end_time >= $5::timestamp) AS "upcoming"
+         FROM bookings bk
+         JOIN businesses b ON b.id = bk.business_id
+         JOIN services s ON s.id = bk.service_id
+         WHERE b.owner_id = $1 AND bk.status <> 'cancelled'`,
+        params,
+    );
+
+    const [r] = await this.bookingRepo.query<
+        { cur: string | null; prev: string | null }[]
+    >(
+        `SELECT
+            AVG(r.rating) FILTER (WHERE r.created_at >= $2::timestamp AND r.created_at < $3::timestamp) AS "cur",
+            AVG(r.rating) FILTER (WHERE r.created_at >= $4::timestamp AND r.created_at < $2::timestamp) AS "prev"
+         FROM reviews r
+         JOIN services s ON s.id = r.service_id
+         JOIN businesses b ON b.id = s.business_id
+         WHERE b.owner_id = $1`,
+        params.slice(0, 4),
+    );
+
+    const pct = (cur: number, prev: number): number | null =>
+        prev === 0 ? null : Math.round(((cur - prev) / prev) * 100);
+    const round1 = (n: number) => Math.round(n * 10) / 10;
+
+    const curRating = r.cur === null ? null : round1(Number(r.cur));
+    const prevRating = r.prev === null ? null : round1(Number(r.prev));
+
+    return {
+        days,
+        upcomingBookings: Number(b.upcoming),
+        totalBookings: {
+            value: Number(b.curBookings),
+            change: pct(Number(b.curBookings), Number(b.prevBookings)),
+        },
+        totalEarnings: {
+            value: Math.round(Number(b.curEarnings) * 100) / 100,
+            change: pct(Number(b.curEarnings), Number(b.prevEarnings)),
+        },
+        totalCustomers: {
+            value: Number(b.curCustomers),
+            change: pct(Number(b.curCustomers), Number(b.prevCustomers)),
+        },
+        averageRating: {
+            value: curRating,
+            change:
+                curRating !== null && prevRating !== null
+                    ? round1(curRating - prevRating)
+                    : null,
+        },
+    };
     }
 
     async cancel(bookingId: number, user: {sub:number, role:string},reason?:string) {

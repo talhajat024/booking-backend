@@ -6,6 +6,7 @@ import type {AuthRequest} from "../auth/auth.guard";
 import {BookingsService} from "./bookings.service";
 import {CreateBookingDto} from "./dto/create-booking.dto";
 import { CancelBookingDto } from './dto/cancel-booking.dto';
+import { OwnerStatsDto } from './dto/owner-stats.dto';
 
 @Controller('bookings')
 export class BookingsController {
@@ -33,6 +34,13 @@ export class BookingsController {
       @Param('businessId', ParseIntPipe) businessId: number,
     ) {
       return this.bookingsService.findForBusiness(businessId, req.user.sub);
+    }
+
+    @Get('owner/stats')
+    @UseGuards(AuthGuard, RolesGuard)
+    @Roles('owner')
+    ownerStats(@Req() req: AuthRequest, @Query() query: OwnerStatsDto) {
+      return this.bookingsService.getOwnerStats(req.user.sub, query.days ?? 30);
     }
 
     @Patch(':id/cancel')
