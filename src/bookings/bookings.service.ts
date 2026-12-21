@@ -42,6 +42,22 @@ export type OwnerStats = {
   averageRating: { value: number | null; change: number | null };
 };
 
+export type OwnerChartPoint = {
+        date:string;
+        bookings:number;
+        earnings:number;
+        customers:number;
+        prevBookings:number;
+}
+
+export type OwnerChart ={
+    days:number;
+    bucketDays:number;
+    points:OwnerChartPoint[];
+}
+
+const CHART_BUCKETS: Record<number, number> = { 7: 7, 30: 6, 90: 9 };
+
 @Injectable()
 export class BookingsService {
 
@@ -261,6 +277,98 @@ export class BookingsService {
     };
     }
 
+    async getOwnerChart(ownerId: number, days: number): Promise<OwnerChart> {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const buckets = CHART_BUCKETS[days];
+    if (!buckets) throw new BadRequestException('Unsupported period');
+    const bucketDays = days / buckets;
+
+    const now = nowLocal();
+    const todayStart = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+    );
+    const periodEnd = todayStart + DAY_MS;
+    const periodStart = periodEnd - days * DAY_MS;
+    const prevStart = periodStart - days * DAY_MS;
+
+    // generate_series gives one row per bucket, so empty buckets still appear (as 0)
+    const rows = await this.bookingRepo.query<
+        {
+            i: number;
+            bookings: string;
+            earnings: string;
+            customers: string;
+            prevBookings: string;
+        }[]
+    >(
+        `WITH buckets AS (
+            SELECT generate_series(0, $6::int - 1) AS i
+         ),
+         cur AS (
+            SELECT
+                FLOOR(EXTRACT(EPOCH FROM (bk.start_time - $2::timestamp)) / ($7::int * 86400))::int AS i,
+                COUNT(*) AS bookings,
+                COALESCE(SUM(s.price) FILTER (WHERE bk.end_time < $5::timestamp), 0) AS earnings,
+                COUNT(DISTINCT bk.customer_id) AS customers
+            FROM bookings bk
+            JOIN businesses b ON b.id = bk.business_id
+            JOIN services s ON s.id = bk.service_id
+            WHERE b.owner_id = $1
+              AND bk.status <> 'cancelled'
+              AND bk.start_time >= $2::timestamp
+              AND bk.start_time < $3::timestamp
+            GROUP BY 1
+         ),
+         prev AS (
+            SELECT
+                FLOOR(EXTRACT(EPOCH FROM (bk.start_time - $4::timestamp)) / ($7::int * 86400))::int AS i,
+                COUNT(*) AS bookings
+            FROM bookings bk
+            JOIN businesses b ON b.id = bk.business_id
+            WHERE b.owner_id = $1
+              AND bk.status <> 'cancelled'
+              AND bk.start_time >= $4::timestamp
+              AND bk.start_time < $2::timestamp
+            GROUP BY 1
+         )
+         SELECT
+            buckets.i AS "i",
+            COALESCE(cur.bookings, 0) AS "bookings",
+            COALESCE(cur.earnings, 0) AS "earnings",
+            COALESCE(cur.customers, 0) AS "customers",
+            COALESCE(prev.bookings, 0) AS "prevBookings"
+         FROM buckets
+         LEFT JOIN cur ON cur.i = buckets.i
+         LEFT JOIN prev ON prev.i = buckets.i
+         ORDER BY buckets.i`,
+        [
+            ownerId,
+            formatLocal(new Date(periodStart)),
+            formatLocal(new Date(periodEnd)),
+            formatLocal(new Date(prevStart)),
+            formatLocal(now),
+            buckets,
+            bucketDays,
+        ],
+    );
+
+    return {
+        days,
+        bucketDays,
+        points: rows.map((r) => ({
+            date: formatLocal(
+                new Date(periodStart + r.i * bucketDays * DAY_MS),
+            ).slice(0, 10),
+            bookings: Number(r.bookings),
+            earnings: Math.round(Number(r.earnings) * 100) / 100,
+            customers: Number(r.customers),
+            prevBookings: Number(r.prevBookings),
+        })),
+    };
+    }
+
     async cancel(bookingId: number, user: {sub:number, role:string},reason?:string) {
 
         const booking = await this.bookingRepo.findOne({where:{id:bookingId}});
@@ -329,4 +437,5 @@ export class BookingsService {
         }
         return slots;
     }
+
 }

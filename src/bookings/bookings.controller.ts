@@ -43,6 +43,13 @@ export class BookingsController {
       return this.bookingsService.getOwnerStats(req.user.sub, query.days ?? 30);
     }
 
+    @Get('owner/chart')
+    @UseGuards(AuthGuard, RolesGuard)
+    @Roles('owner')
+    ownerChart(@Req() req: AuthRequest, @Query() query: OwnerStatsDto) {
+      return this.bookingsService.getOwnerChart(req.user.sub, query.days ?? 30);
+    }
+
     @Patch(':id/cancel')
     @UseGuards(AuthGuard)
     cancel(
