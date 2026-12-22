@@ -56,6 +56,22 @@ export type OwnerChart ={
     points:OwnerChartPoint[];
 }
 
+export type OwnerRecentBooking = {
+  id: number;
+  serviceName: string;
+  imageUrl: string | null;
+  customerName: string;
+  status: BookingStatus;
+  secondsAgo: number; 
+};
+
+export type OwnerTopService = {
+  id: number;
+  name: string;
+  imageUrl: string | null;
+  bookings: number;
+};
+
 const CHART_BUCKETS: Record<number, number> = { 7: 7, 30: 6, 90: 9 };
 
 @Injectable()
@@ -367,6 +383,99 @@ export class BookingsService {
             prevBookings: Number(r.prevBookings),
         })),
     };
+    }
+
+    async getOwnerRecent(ownerId: number): Promise<OwnerRecentBooking[]> {
+    const rows = await this.bookingRepo.query<
+        {
+            id: number;
+            serviceName: string;
+            imageUrl: string | null;
+            customerName: string;
+            status: string;
+            endTime: string;
+            secondsAgo: number;
+        }[]
+    >(
+        `SELECT
+            bk.id AS "id",
+            s.name AS "serviceName",
+            s.image_url AS "imageUrl",
+            u.name AS "customerName",
+            bk.status AS "status",
+            bk.end_time AS "endTime",
+            GREATEST(0, EXTRACT(EPOCH FROM (NOW() - bk.created_at)))::int AS "secondsAgo"
+         FROM bookings bk
+         JOIN businesses b ON b.id = bk.business_id
+         JOIN services s ON s.id = bk.service_id
+         JOIN users u ON u.id = bk.customer_id
+         WHERE b.owner_id = $1
+         ORDER BY bk.created_at DESC, bk.id DESC
+         LIMIT 4`,
+        [ownerId],
+    );
+
+    // same status rule as findForCustomer
+    const now = formatLocal(nowLocal());
+    return rows.map((r) => ({
+        id: r.id,
+        serviceName: r.serviceName,
+        imageUrl: r.imageUrl,
+        customerName: r.customerName,
+        secondsAgo: Number(r.secondsAgo),
+        status:
+            r.status === 'cancelled'
+                ? 'cancelled'
+                : r.endTime < now
+                  ? 'completed'
+                  : 'upcoming',
+    }));
+    }
+
+    async getOwnerTopServices(ownerId: number, days: number): Promise<OwnerTopService[]> {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // same period window as getOwnerStats
+    const now = nowLocal();
+    const todayStart = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+    );
+    const periodEnd = todayStart + DAY_MS;
+    const periodStart = periodEnd - days * DAY_MS;
+
+    const rows = await this.bookingRepo.query<
+        { id: number; name: string; imageUrl: string | null; bookings: string }[]
+    >(
+        `SELECT
+            s.id AS "id",
+            s.name AS "name",
+            s.image_url AS "imageUrl",
+            COUNT(bk.id) AS "bookings"
+         FROM bookings bk
+         JOIN businesses b ON b.id = bk.business_id
+         JOIN services s ON s.id = bk.service_id
+         WHERE b.owner_id = $1
+           AND bk.status <> 'cancelled'
+           AND bk.start_time >= $2::timestamp
+           AND bk.start_time < $3::timestamp
+         GROUP BY s.id, s.name, s.image_url
+         ORDER BY COUNT(bk.id) DESC, s.name ASC
+         LIMIT 3`,
+        [
+            ownerId,
+            formatLocal(new Date(periodStart)),
+            formatLocal(new Date(periodEnd)),
+        ],
+    );
+
+    return rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        imageUrl: r.imageUrl,
+        bookings: Number(r.bookings),
+    }));
     }
 
     async cancel(bookingId: number, user: {sub:number, role:string},reason?:string) {
