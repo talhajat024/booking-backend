@@ -44,6 +44,8 @@ CREATE TABLE services (
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
     image_url VARCHAR(500),
   image_public_id VARCHAR(255),
+  status VARCHAR(20) NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active', 'draft', 'inactive')),
   created_at TIMESTAMP DEFAULT NOW()
 );
 

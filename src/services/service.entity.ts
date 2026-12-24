@@ -1,5 +1,6 @@
 import {Column,CreateDateColumn,Entity,PrimaryGeneratedColumn} from 'typeorm';
 import type { PriceUnit } from './price-unit';
+import type { ServiceStatus } from './service-status';
 
 @Entity('services')
 export class Service {
@@ -35,6 +36,9 @@ export class Service {
     
     @Column({ name: 'image_public_id', type: 'varchar', length: 255, nullable: true })
     imagePublicId: string | null;
+
+    @Column({ type: 'varchar', length: 20, default: 'active' })
+    status: ServiceStatus;
 
     @CreateDateColumn({name:'created_at'})
     createdAt:Date;

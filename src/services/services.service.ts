@@ -49,9 +49,9 @@ export class ServicesService {
         return this.services.save(this.services.create({...dto,businessId}));
     }
 
-    findByBusiness(businessId:number){
-        return this.services.find({where:{businessId}});
-    }
+    // findByBusiness(businessId:number){
+    //     return this.services.find({where:{businessId}});
+    // }
 
     findById(id: number) {
     return this.services.findOneBy({ id });
@@ -111,6 +111,8 @@ export class ServicesService {
         .addSelect(AVG_RATING, 'avgRating')
         .addSelect(REVIEW_COUNT, 'reviewCount')
         .addSelect('s.imageUrl', 'imageUrl');
+        qb.andWhere("s.status = 'active'");
+        
 
     const term = q?.trim();
      if (term) {
@@ -181,6 +183,7 @@ export class ServicesService {
         .innerJoin(Business, 'b', 'b.id = s.businessId')
         .select('DISTINCT b.city', 'city')
         .where('b.city IS NOT NULL')
+        .andWhere("s.status = 'active'")
         .orderBy('b.city', 'ASC')
         .getRawMany<{ city: string }>();
         return rows.map((r) => r.city);
@@ -207,6 +210,7 @@ export class ServicesService {
         .addSelect(REVIEW_COUNT, 'reviewCount')
         .addSelect('s.imageUrl', 'imageUrl')
         .where('s.id = :id',{id})
+        .andWhere("s.status = 'active'")
         .getRawOne<Omit<ServiceListItem, 'price' | 'avgRating' | 'reviewCount'> & {
                     price: string;
                     avgRating: string | null;
@@ -248,5 +252,14 @@ export class ServicesService {
         );
         }
         return saved;
+    }
+
+    findByBusiness(businessId:number){
+        return this.services.find({where:{businessId, status:'active'}});
+    }
+
+    async findForOwner(businessId:number,ownerId:number){
+        await this.businessesService.assertOwner(businessId,ownerId);
+        return this.services.find({where:{businessId}, order:{id:'ASC'}});
     }
 }

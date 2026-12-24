@@ -88,7 +88,7 @@ export class BookingsService {
     async create(customerId:number,dto:CreateBookingDto){
 
         const service = await this.servicesService.findById(dto.serviceId);
-        if(!service){
+        if (!service || service.status !== 'active'){
             throw new NotFoundException("Service not found");
         }
         const start = parseLocal(dto.startTime);
@@ -506,7 +506,7 @@ export class BookingsService {
 
         if (!date) throw new BadRequestException('date is required (YYYY-MM-DD)');
         const service = await this.servicesService.findById(serviceId);
-        if (!service) throw new NotFoundException("Service not found");
+        if (!service || service.status !== 'active') throw new NotFoundException("Service not found");
 
         const day = parseLocal(`${date} 00:00`);
         if(!day) throw new BadRequestException("Invalid date");

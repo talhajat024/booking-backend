@@ -77,4 +77,11 @@ export class ServicesController {
         if(!file) throw new BadRequestException('An image file is required (field name:file)');
         return this.servicesService.setImage(id,req.user.sub,file);
     }
+
+    @Get('businesses/:businessId/services/manage')
+    @UseGuards(AuthGuard,RolesGuard)
+    @Roles('owner')
+    findForOwner(@Param('businessId',ParseIntPipe) businessId: number, @Req() req: AuthRequest){
+        return this.servicesService.findForOwner(businessId,req.user.sub);
+    }
 }
