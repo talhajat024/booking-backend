@@ -40,14 +40,14 @@ export class BookingsController {
     @UseGuards(AuthGuard, RolesGuard)
     @Roles('owner')
     ownerStats(@Req() req: AuthRequest, @Query() query: OwnerStatsDto) {
-      return this.bookingsService.getOwnerStats(req.user.sub, query.days ?? 30);
+        return this.bookingsService.getOwnerStats(req.user.sub, query.days ?? 30, query.businessId);
     }
 
     @Get('owner/chart')
     @UseGuards(AuthGuard, RolesGuard)
     @Roles('owner')
     ownerChart(@Req() req: AuthRequest, @Query() query: OwnerStatsDto) {
-      return this.bookingsService.getOwnerChart(req.user.sub, query.days ?? 30);
+            return this.bookingsService.getOwnerChart(req.user.sub, query.days ?? 30, query.businessId);
     }
 
     @Get('owner/recent')

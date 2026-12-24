@@ -199,7 +199,8 @@ export class BookingsService {
         });
     }
 
-    async getOwnerStats(ownerId: number, days: number): Promise<OwnerStats> {
+    async getOwnerStats(ownerId: number, days: number, businessId?: number): Promise<OwnerStats> {
+    if (businessId) await this.businessesService.assertOwner(businessId, ownerId);
     const DAY_MS = 24 * 60 * 60 * 1000;
 
     // local wall-clock "now", same convention as the rest of this service
@@ -244,8 +245,9 @@ export class BookingsService {
          FROM bookings bk
          JOIN businesses b ON b.id = bk.business_id
          JOIN services s ON s.id = bk.service_id
-         WHERE b.owner_id = $1 AND bk.status <> 'cancelled'`,
-        params,
+        WHERE b.owner_id = $1 AND bk.status <> 'cancelled'
+           AND ($6::int IS NULL OR b.id = $6::int)`,
+        [...params, businessId ?? null],
     );
 
     const [r] = await this.bookingRepo.query<
@@ -257,8 +259,9 @@ export class BookingsService {
          FROM reviews r
          JOIN services s ON s.id = r.service_id
          JOIN businesses b ON b.id = s.business_id
-         WHERE b.owner_id = $1`,
-        params.slice(0, 4),
+                  WHERE b.owner_id = $1
+           AND ($5::int IS NULL OR b.id = $5::int)`,
+        [...params.slice(0, 4), businessId ?? null],
     );
 
     const pct = (cur: number, prev: number): number | null =>
@@ -293,7 +296,8 @@ export class BookingsService {
     };
     }
 
-    async getOwnerChart(ownerId: number, days: number): Promise<OwnerChart> {
+    async getOwnerChart(ownerId: number, days: number, businessId?: number): Promise<OwnerChart> {
+    if (businessId) await this.businessesService.assertOwner(businessId, ownerId);
     const DAY_MS = 24 * 60 * 60 * 1000;
     const buckets = CHART_BUCKETS[days];
     if (!buckets) throw new BadRequestException('Unsupported period');
@@ -332,6 +336,7 @@ export class BookingsService {
             JOIN businesses b ON b.id = bk.business_id
             JOIN services s ON s.id = bk.service_id
             WHERE b.owner_id = $1
+            AND ($8::int IS NULL OR b.id = $8::int)
               AND bk.status <> 'cancelled'
               AND bk.start_time >= $2::timestamp
               AND bk.start_time < $3::timestamp
@@ -344,6 +349,7 @@ export class BookingsService {
             FROM bookings bk
             JOIN businesses b ON b.id = bk.business_id
             WHERE b.owner_id = $1
+            AND ($8::int IS NULL OR b.id = $8::int)
               AND bk.status <> 'cancelled'
               AND bk.start_time >= $4::timestamp
               AND bk.start_time < $2::timestamp
@@ -367,6 +373,7 @@ export class BookingsService {
             formatLocal(now),
             buckets,
             bucketDays,
+            businessId ?? null,
         ],
     );
 
