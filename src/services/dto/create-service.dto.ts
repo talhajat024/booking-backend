@@ -1,4 +1,4 @@
-import {IsIn,IsInt,IsNotEmpty,IsNumber,IsOptional,Min} from 'class-validator';
+import {IsIn,IsInt,IsNotEmpty,IsNumber,IsOptional,IsString,MaxLength,Min} from 'class-validator';
 import { PRICE_UNITS } from '../price-unit';
 import type { PriceUnit } from '../price-unit';
 
@@ -17,5 +17,10 @@ export class CreateServiceDto{
     @IsOptional()
     @IsIn(PRICE_UNITS)
     priceUnit?: PriceUnit;
+
+        @IsOptional()
+    @IsString()
+    @MaxLength(1000)
+    description?: string;
 
 }

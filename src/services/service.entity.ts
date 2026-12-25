@@ -14,6 +14,9 @@ export class Service {
     @Column()
     name:string;
 
+    @Column({ type: 'text', nullable: true })
+    description: string | null;
+
     @Column({name:'duration_minutes'})
     durationMinutes:number;
 

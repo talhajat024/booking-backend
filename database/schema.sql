@@ -37,6 +37,7 @@ CREATE TABLE services (
   id SERIAL PRIMARY KEY,
   business_id INTEGER NOT NULL REFERENCES businesses(id),
   name VARCHAR(150) NOT NULL,
+  description TEXT,
   duration_minutes INTEGER NOT NULL,
   price NUMERIC(10, 2) NOT NULL,
   price_unit VARCHAR(20) NOT NULL DEFAULT 'session'
