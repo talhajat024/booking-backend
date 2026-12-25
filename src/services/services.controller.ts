@@ -9,6 +9,7 @@ import { UpdateServiceDto } from './dto/update-service.dto';
 import {ServicesService} from './services.service';
 import { SearchServicesDto } from './dto/search-services.dto';
 import { DraftDescriptionDto } from './dto/draft-description.dto';
+import { SmartSearchDto } from './dto/smart-search.dto';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB
@@ -92,6 +93,15 @@ export class ServicesController {
     @Roles('owner')
     draftDescription(@Param('businessId',ParseIntPipe) businessId: number, @Req() req: AuthRequest, @Body() dto: DraftDescriptionDto){
         return this.servicesService.draftDescription(businessId,req.user.sub,dto);
+    }
+
+
+    @Post('services/search-filters')
+    @HttpCode(200)
+    @UseGuards(AuthGuard, RolesGuard)
+    @Roles('customer')
+    smartSearch(@Body() dto: SmartSearchDto) {
+        return this.servicesService.smartSearch(dto);
     }
 
 }

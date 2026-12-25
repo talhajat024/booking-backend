@@ -13,6 +13,8 @@ import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { AiService } from '../ai/ai.service';
 import { DraftDescriptionDto } from './dto/draft-description.dto';
 import { DESCRIPTION_PROMPT, buildDescriptionInput } from './description-prompt';
+import { SmartSearchDto } from './dto/smart-search.dto';
+import { SEARCH_PROMPT, buildSearchSchema, parseSearchFilters } from './search-prompt';
 
 
 export type ServiceListItem={
@@ -276,5 +278,11 @@ export class ServicesService {
         });
         const text = await this.aiService.generateText(DESCRIPTION_PROMPT,input);
         return {description:text.slice(0,1000)};
+    }
+
+    async smartSearch(dto: SmartSearchDto) {
+        const cities = await this.listCities();
+        const raw = await this.aiService.generateJson(SEARCH_PROMPT, dto.text, buildSearchSchema(cities));
+        return parseSearchFilters(raw, cities);
     }
 }
