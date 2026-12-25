@@ -1,4 +1,4 @@
-import { Controller,Body,Delete,Get,Param,ParseIntPipe,Patch,Post,Req,UseGuards,Query,BadRequestException, UploadedFile, UseInterceptors  } from '@nestjs/common';
+import { Controller,Body,Delete,Get,Param,ParseIntPipe,Patch,Post,Req,UseGuards,Query,BadRequestException, UploadedFile, UseInterceptors,HttpCode  } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {AuthGuard} from '../auth/auth.guard';
 import type {AuthRequest} from '../auth/auth.guard';
@@ -8,6 +8,7 @@ import {CreateServiceDto} from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import {ServicesService} from './services.service';
 import { SearchServicesDto } from './dto/search-services.dto';
+import { DraftDescriptionDto } from './dto/draft-description.dto';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB
@@ -84,4 +85,13 @@ export class ServicesController {
     findForOwner(@Param('businessId',ParseIntPipe) businessId: number, @Req() req: AuthRequest){
         return this.servicesService.findForOwner(businessId,req.user.sub);
     }
+
+    @Post('businesses/:businessId/services/description-draft')
+    @HttpCode(200)
+    @UseGuards(AuthGuard,RolesGuard)
+    @Roles('owner')
+    draftDescription(@Param('businessId',ParseIntPipe) businessId: number, @Req() req: AuthRequest, @Body() dto: DraftDescriptionDto){
+        return this.servicesService.draftDescription(businessId,req.user.sub,dto);
+    }
+
 }
