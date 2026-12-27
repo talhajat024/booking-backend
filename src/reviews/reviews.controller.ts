@@ -22,4 +22,10 @@ export class ReviewsController{
         return this.reviewsService.findByService(serviceId);
     }
     
+    @Get('services/:serviceId/reviews/summary')
+    @UseGuards(AuthGuard,RolesGuard)
+    @Roles('customer')
+    summary(@Param('serviceId',ParseIntPipe) serviceId:number){
+        return this.reviewsService.summarise(serviceId);
+    }
 }

@@ -6,6 +6,8 @@ import { Booking } from "../bookings/booking.entity";
 import { User } from "../users/user.entity";
 import { CreateReviewDto } from "./dto/create-review.dto";
 import { formatLocal,nowLocal } from "../bookings/booking-time.util";
+import { AiService } from "../ai/ai.service";
+import { SUMMARY_PROMPT } from "./summary-prompt";
 
 export type ReviewListItem = {
     id:number;
@@ -20,7 +22,10 @@ export class ReviewsService {
     constructor(
         @InjectRepository(Review) private reviews:Repository<Review>,
         @InjectRepository(Booking) private bookings:Repository<Booking>,
+        private aiService:AiService
     ) {}
+
+    private summaries = new Map<number, { key: string; summary: string }>();
 
     async create(customerId:number, dto:CreateReviewDto){
         const booking = await this.bookings.findOneBy({id:dto.bookingId});
@@ -63,5 +68,22 @@ export class ReviewsService {
       .orderBy('r.createdAt', 'DESC')
       .limit(50)
       .getRawMany<ReviewListItem>();
+    }
+
+     async summarise(serviceId: number): Promise<{ summary: string | null }> {
+        const all = await this.findByService(serviceId);
+        const written = all.filter((r) => r.comment);
+        if (written.length < 3) return { summary: null };
+
+        // ask the AI again only when the reviews have changed
+        const key = `${written.length}-${written[0].id}`;
+        const saved = this.summaries.get(serviceId);
+        if (saved?.key === key) return { summary: saved.summary };
+
+        // send ratings and comments only, not customer names
+        const input = JSON.stringify(written.map(({ rating, comment }) => ({ rating, comment })));
+        const summary = await this.aiService.generateText(SUMMARY_PROMPT, input);
+        this.summaries.set(serviceId, { key, summary });
+        return { summary };
     }
 }
