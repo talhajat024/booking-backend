@@ -104,4 +104,12 @@ export class ServicesController {
         return this.servicesService.smartSearch(dto);
     }
 
+    @Post('services/assistant')
+    @HttpCode(200)
+    @UseGuards(AuthGuard, RolesGuard)
+    @Roles('customer')
+    assist(@Body() dto: SmartSearchDto) {
+        return this.servicesService.assist(dto);
+    }
+
 }

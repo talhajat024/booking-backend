@@ -285,4 +285,28 @@ export class ServicesService {
         const raw = await this.aiService.generateJson(SEARCH_PROMPT, dto.text, buildSearchSchema(cities));
         return parseSearchFilters(raw, cities);
     }
+
+    async assist(dto:SmartSearchDto):Promise<{reply:string}>{
+
+        const cities = await this.listCities();
+        const reply = await this.aiService.askWithTool(
+            `You help customers find services. Always use find_services before naming any.
+            Mention only services it returns, with their prices. If there are none, say so.
+            Reply in under 60 words, as plain text.`,
+            dto.text,
+            {
+                type: 'function',
+                name: 'find_services',
+                description: 'Search the services on this marketplace.',
+                parameters: buildSearchSchema(cities),
+            },
+            async (args) => {
+                const page = await this.search({ ...parseSearchFilters(args, cities), limit: 5 });
+                console.log('tool args:', args, 'found:', page.total);
+                return page.items.map(({ name, price, priceUnit, businessName, businessCity, avgRating }) =>
+                    ({ name, price, priceUnit, businessName, businessCity, avgRating }));
+            },
+        );
+        return {reply};
+    }
 }

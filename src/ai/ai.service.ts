@@ -1,6 +1,6 @@
 import { Injectable,Logger,ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, type Interactions } from "@google/genai";
 
 @Injectable()
 export class AiService{
@@ -42,6 +42,45 @@ export class AiService{
             if (!text) throw new Error('Empty model response');
             return parse(text);
         } catch (err) {
+            this.logger.error(err instanceof Error ? err.message : String(err));
+            throw new ServiceUnavailableException('AI is unavailable right now. Try again shortly.');
+        }
+    }
+
+    async askWithTool(instruction:string,
+        message:string,
+        tool:Interactions.Function,
+        run:(args:Record<string,unknown>)=> Promise<unknown>,
+    ):Promise<string>{
+        const history:Interactions.Step[]=[
+            { type: 'user_input', content: [{ type: 'text', text: message }] },
+        ];
+        try{
+            // at most 3 rounds,so it can't loop forever
+              for (let turn = 0; turn < 3; turn++) {
+                const result = await this.client.interactions.create({
+                    model: this.model, system_instruction: instruction,
+                    input: history, tools: [tool], store: false,
+                });
+                const steps = result.steps ?? [];
+                history.push(...steps);
+                const calls = steps.filter((s) => s.type === 'function_call');
+                if (calls.length === 0) {
+                    const text = result.output_text?.trim();
+                    if (!text) throw new Error('Empty model response');
+                    return text;
+                }
+                for (const call of calls) {
+                    const output = await run(call.arguments);
+                    history.push({
+                        type: 'function_result', name: call.name, call_id: call.id,
+                        result: [{ type: 'text', text: JSON.stringify(output) }],
+                    });
+                }
+            }
+            throw new Error('Too many tool calls')
+        }
+        catch(err){
             this.logger.error(err instanceof Error ? err.message : String(err));
             throw new ServiceUnavailableException('AI is unavailable right now. Try again shortly.');
         }
