@@ -19,7 +19,8 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "eval": "node --env-file=.env -r ts-node/register evals/description.eval.ts"
+    "eval": "node --env-file=.env -r ts-node/register evals/description.eval.ts",
+    "eval:search": "node --env-file=.env -r ts-node/register evals/search.eval.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
