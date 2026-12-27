@@ -15,7 +15,10 @@ export function buildSearchSchema(cities:string[]):Record<string,unknown>{
     return {
         type: 'object',
         properties: {
-            q: { type: 'string' },
+            q: {
+            type: 'string',
+            description: 'Matched as text inside service and business names. Use the shortest root word, such as "clean", not "cleaning".',
+            },
             category: { type: 'string', enum: [...BUSINESS_CATEGORIES] },
             ...(cities.length ? { city: { type: 'string', enum: cities } } : {}),
             maxPrice: { type: 'number' },

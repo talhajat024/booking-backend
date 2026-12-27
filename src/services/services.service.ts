@@ -286,9 +286,9 @@ export class ServicesService {
         return parseSearchFilters(raw, cities);
     }
 
-    async assist(dto:SmartSearchDto):Promise<{reply:string}>{
-
+        async assist(dto: SmartSearchDto): Promise<{ reply: string; services: ServiceListItem[] }> {
         const cities = await this.listCities();
+        const found = new Map<number, ServiceListItem>(); // no duplicates if the AI searches twice
         const reply = await this.aiService.askWithTool(
             `You help customers find services. Always use find_services before naming any.
             Mention only services it returns, with their prices. If there are none, say so.
@@ -302,11 +302,11 @@ export class ServicesService {
             },
             async (args) => {
                 const page = await this.search({ ...parseSearchFilters(args, cities), limit: 5 });
-                console.log('tool args:', args, 'found:', page.total);
+                page.items.forEach((s) => found.set(s.id, s));
                 return page.items.map(({ name, price, priceUnit, businessName, businessCity, avgRating }) =>
                     ({ name, price, priceUnit, businessName, businessCity, avgRating }));
             },
         );
-        return {reply};
+        return { reply, services: [...found.values()] };
     }
 }

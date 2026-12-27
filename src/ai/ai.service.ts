@@ -47,7 +47,8 @@ export class AiService{
         }
     }
 
-    async askWithTool(instruction:string,
+    async askWithTool(
+        instruction:string,
         message:string,
         tool:Interactions.Function,
         run:(args:Record<string,unknown>)=> Promise<unknown>,
@@ -78,7 +79,7 @@ export class AiService{
                     });
                 }
             }
-            throw new Error('Too many tool calls')
+            throw new Error('Too many tool calls');
         }
         catch(err){
             this.logger.error(err instanceof Error ? err.message : String(err));
