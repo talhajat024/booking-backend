@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable,HttpException } from "@nestjs/common";
 import { AiService } from "../ai/ai.service";
 import { AssistantDto } from "../services/dto/assistant.dto";
 import { buildSearchSchema,parseSearchFilters } from "../services/search-prompt";
@@ -13,9 +13,10 @@ export class AssistantService{
     constructor(private servicesService:ServicesService,
         private bookingsService: BookingsService,private aiService:AiService){}
 
-    async assist(dto: AssistantDto): Promise<{ reply: string; services: ServiceListItem[] }> {
+    async assist(dto: AssistantDto): Promise<{ reply: string; services: ServiceListItem[]; proposal: { serviceId: number; start: string } | null }> {
         const cities = await this.servicesService.listCities();
         const found = new Map<number, ServiceListItem>(); // no duplicates if the AI searches twice
+        let proposal:{serviceId:number;start:string} | null =null;
         const input = JSON.stringify({ history: dto.history ?? [], question: dto.text });
 
         // the AI doesn't know the date, so "tomorrow" means nothing without this
@@ -28,7 +29,7 @@ export class AssistantService{
             Always use find_services before naming any. Mention only services it returns, with their prices.
             For free times, use find_services to get the service id, then get_free_slots.
             Never guess times. Give at most 5, and say if there are more.
-            You cannot book. Tell the customer to book from View Details.
+            When the customer picks a time, call propose_booking, then tell them to press Confirm.
             Reply in under 60 words, as plain text.
             The input is JSON. Answer "question", using "history" only to understand what it refers to.`,
             input,
@@ -52,14 +53,34 @@ export class AssistantService{
                         required: ['serviceId', 'date'],
                     },
                 },
+                {
+                    type:'function',
+                    name:'propose_booking',
+                    description:'Propose one free slot for the customer to confirm. Does not book.',
+                    parameters:{
+                        type: 'object',
+                        properties: {
+                            serviceId: { type: 'integer' },
+                            start: { type: 'string', description: 'Exactly as returned by get_free_slots.' },
+                        },
+                        required: ['serviceId', 'start'],
+                    },
+                },
             ],
             async (name, args) => {
                 if (name === 'find_services') return this.findServices(args, cities, found);
                 if (name === 'get_free_slots') return this.freeSlots(args);
+                if (name === 'propose_booking') {
+                    const result = await this.checkProposal(args);
+                    if (result.serviceId !== undefined && result.start !== undefined) {
+                        proposal = { serviceId: result.serviceId, start: result.start };
+                    }
+                    return result;
+                }
                 return { error: 'Unknown tool' };
             },
         );
-        return { reply, services: [...found.values()] };
+        return { reply, services: [...found.values()], proposal };
     }
 
     private async findServices(args:Record<string,unknown>,cities:string[],found:Map<number,ServiceListItem>){
@@ -82,6 +103,27 @@ export class AssistantService{
             return { error: (err as Error).message };
         }
     }
+
+    private async checkProposal(args:Record<string,unknown>){
+        const {serviceId,start}=args;
+        if(typeof serviceId !== 'number' || !Number.isInteger(serviceId) || typeof start !== 'string'){
+            return { error: 'serviceId or start is invalid' };
+        }
+        try{
+            const slots = await this.bookingsService.getFreeSlots(serviceId, start.slice(0, 10));
+            if (!slots.some((s) => s.start === start)) return { error: 'That slot is not free' };
+            return { ok: true, serviceId, start };
+        }
+        catch(err){
+            return { error: (err as Error).message };
+        }
+    }
+
+    private toToolError(err: unknown): { error: string } {
+    if (err instanceof HttpException) return { error: err.message };
+    console.error(err);
+    return { error: 'Could not check slots right now' };
+}
 
 
 }
