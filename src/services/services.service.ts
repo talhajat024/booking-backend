@@ -15,6 +15,7 @@ import { DraftDescriptionDto } from './dto/draft-description.dto';
 import { DESCRIPTION_PROMPT, buildDescriptionInput } from './description-prompt';
 import { SmartSearchDto } from './dto/smart-search.dto';
 import { SEARCH_PROMPT, buildSearchSchema, parseSearchFilters } from './search-prompt';
+import { AssistantDto } from './dto/assistant.dto';
 
 
 export type ServiceListItem={
@@ -286,14 +287,15 @@ export class ServicesService {
         return parseSearchFilters(raw, cities);
     }
 
-        async assist(dto: SmartSearchDto): Promise<{ reply: string; services: ServiceListItem[] }> {
+        async assist(dto: AssistantDto): Promise<{ reply: string; services: ServiceListItem[] }> {
         const cities = await this.listCities();
         const found = new Map<number, ServiceListItem>(); // no duplicates if the AI searches twice
+        const input = JSON.stringify({ history: dto.history ?? [], question: dto.text });
         const reply = await this.aiService.askWithTool(
             `You help customers find services. Always use find_services before naming any.
             Mention only services it returns, with their prices. If there are none, say so.
-            Reply in under 60 words, as plain text.`,
-            dto.text,
+            Reply in under 60 words, as plain text.The input is JSON. Answer "question", using "history" only to understand what it refers to.`,
+            input,
             {
                 type: 'function',
                 name: 'find_services',

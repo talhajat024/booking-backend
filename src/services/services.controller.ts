@@ -10,6 +10,7 @@ import {ServicesService} from './services.service';
 import { SearchServicesDto } from './dto/search-services.dto';
 import { DraftDescriptionDto } from './dto/draft-description.dto';
 import { SmartSearchDto } from './dto/smart-search.dto';
+import { AssistantDto } from './dto/assistant.dto';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB
@@ -108,7 +109,7 @@ export class ServicesController {
     @HttpCode(200)
     @UseGuards(AuthGuard, RolesGuard)
     @Roles('customer')
-    assist(@Body() dto: SmartSearchDto) {
+    assist(@Body() dto: AssistantDto) {
         return this.servicesService.assist(dto);
     }
 
