@@ -15,6 +15,7 @@ import { BusinessesModule } from '../businesses/businesses.module';
     BusinessesModule
   ],
   providers: [BookingsService],
-  controllers: [BookingsController]
+  controllers: [BookingsController],
+    exports: [BookingsService],
 })
 export class BookingsModule {}
