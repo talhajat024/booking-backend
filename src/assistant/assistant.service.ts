@@ -6,6 +6,7 @@ import { ServicesService } from "../services/services.service";
 import type { ServiceListItem } from "../services/services.service";
 import { BookingsService } from '../bookings/bookings.service';
 import { formatLocal, nowLocal } from '../bookings/booking-time.util';
+import { OwnerAssistantDto } from './dto/owner-assistant.dto';
 
 @Injectable()
 export class AssistantService{
@@ -28,6 +29,7 @@ export class AssistantService{
             `You help customers find services. Today is ${today}.
             Always use find_services before naming any. Mention only services it returns, with their prices.
             For free times, use find_services to get the service id, then get_free_slots.
+            Prices are in US dollars. Always write them with the sign, like $25.
             Never guess times. Give at most 5, and say if there are more.
             When the customer picks a time, call propose_booking, then tell them to press Confirm.
             Reply in under 60 words, as plain text.
@@ -98,7 +100,8 @@ export class AssistantService{
         }
         try {
             const slots = await this.bookingsService.getFreeSlots(serviceId, date);
-            return { date, freeStartTimes: slots.map((s) => s.start) };
+            // return { date, freeStartTimes: slots.map((s) => s.start) };
+            return { date, freeStartTimes: slots.map((s) => `${date} ${s.start}`) };
         } catch (err) {
             return { error: (err as Error).message };
         }
@@ -110,9 +113,11 @@ export class AssistantService{
             return { error: 'serviceId or start is invalid' };
         }
         try{
-            const slots = await this.bookingsService.getFreeSlots(serviceId, start.slice(0, 10));
-            if (!slots.some((s) => s.start === start)) return { error: 'That slot is not free' };
-            return { ok: true, serviceId, start };
+            const wanted = start.replace('T', ' ').slice(0, 16);
+            const date = wanted.slice(0, 10);
+            const slots = await this.bookingsService.getFreeSlots(serviceId, date);
+            if (!slots.some((s) => `${date} ${s.start}` === wanted)) return { error: 'That slot is not free' };
+            return { ok: true, serviceId, start: wanted };
         }
         catch(err){
             return { error: (err as Error).message };
@@ -123,7 +128,26 @@ export class AssistantService{
     if (err instanceof HttpException) return { error: err.message };
     console.error(err);
     return { error: 'Could not check slots right now' };
-}
+    }
+
+    async assistOwner(ownerId: number, dto: OwnerAssistantDto): Promise<{ reply: string }> {
+        const [stats, topServices] = await Promise.all([
+            this.bookingsService.getOwnerStats(ownerId, 30),
+            this.bookingsService.getOwnerTopServices(ownerId, 30),
+        ]);
+        const input = JSON.stringify({
+            question: dto.text,
+            last30Days: stats,
+            topServices: topServices.map(({ name, bookings }) => ({ name, bookings })),
+        });
+        const reply = await this.aiService.generateText(
+            `You help a business owner understand their bookings.
+            Answer "question" using only the numbers given. If they don't cover it, say so.
+            Reply in under 60 words, as plain text.`,
+            input,
+        );
+        return { reply };
+    }
 
 
 }

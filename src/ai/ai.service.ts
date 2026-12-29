@@ -58,7 +58,7 @@ export class AiService{
         ];
         try{
             // at most 4 rounds so it cannot loop forever
-            for (let turn = 0; turn < 4; turn++) {
+            for (let turn = 0; turn < 6; turn++) {
                 const result = await this.client.interactions.create({
                     model: this.model, system_instruction: instruction,
                     input: history, tools, store: false,
@@ -72,6 +72,7 @@ export class AiService{
                     return text;
                 }
                 for (const call of calls) {
+                    this.logger.log(`Tool: ${call.name} ${JSON.stringify(call.arguments)}`);
                     const output = await run(call.name, call.arguments);
                     history.push({
                         type: 'function_result', name: call.name, call_id: call.id,
