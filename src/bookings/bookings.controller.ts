@@ -78,4 +78,11 @@ export class BookingsController {
     slots(@Query('serviceId', ParseIntPipe) serviceId: number,@Query('date') date: string) {
       return this.bookingsService.getFreeSlots(serviceId, date);
     }
+
+    @Get('owner/list')
+    @UseGuards(AuthGuard, RolesGuard)
+    @Roles('owner')
+    ownerList(@Req() req: AuthRequest) {
+        return this.bookingsService.findForOwner(req.user.sub);
+    }
 }

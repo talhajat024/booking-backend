@@ -72,6 +72,20 @@ export type OwnerTopService = {
   bookings: number;
 };
 
+export type OwnerBookingListItem={
+    id:number;
+    startTime:string;
+    endTime:string;
+    status:BookingStatus;
+    serviceName:string;
+    imageUrl:string | null;
+    price:number;
+    customerName:string;
+    businessName:string;
+    businessCity:string | null;
+    cancellationReason: string | null;
+}
+
 const CHART_BUCKETS: Record<number, number> = { 7: 7, 30: 6, 90: 9 };
 
 @Injectable()
@@ -552,6 +566,39 @@ export class BookingsService {
             if (!clash && !isPast) slots.push({ start: hm(m), end: hm(m + step) });
         }
         return slots;
+    }
+
+    async findForOwner(ownerId:number):Promise<OwnerBookingListItem[]>{
+        const rows = await this.bookingRepo.query<
+        (Omit<OwnerBookingListItem, 'price' | 'status'> & { price: string; status: string })[]
+    >(
+        `SELECT
+            bk.id AS "id",
+            to_char(bk.start_time, 'YYYY-MM-DD HH24:MI:SS') AS "startTime",
+            to_char(bk.end_time, 'YYYY-MM-DD HH24:MI:SS') AS "endTime",
+            bk.status AS "status",
+            bk.cancellation_reason AS "cancellationReason",
+            s.name AS "serviceName",
+            s.image_url AS "imageUrl",
+            s.price AS "price",
+            u.name AS "customerName",
+            b.name AS "businessName",
+            b.city AS "businessCity"
+         FROM bookings bk
+         JOIN businesses b ON b.id = bk.business_id
+         JOIN services s ON s.id = bk.service_id
+         JOIN users u ON u.id = bk.customer_id
+         WHERE b.owner_id = $1
+         ORDER BY bk.start_time DESC`,
+        [ownerId],
+    );
+
+     const now = formatLocal(nowLocal());
+    return rows.map((r) => ({
+        ...r,
+        price: Number(r.price),
+        status: r.status === 'cancelled' ? 'cancelled' : r.endTime < now ? 'completed' : 'upcoming',
+    }));
     }
 
 }
