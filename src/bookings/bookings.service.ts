@@ -19,6 +19,7 @@ export type BookingListItem = {
     startTime:string;
     endTime:string;
     status:BookingStatus;
+    canReschedule:boolean;
     serviceId:number;
     serviceName:string;
     price:number;
@@ -77,6 +78,7 @@ export type OwnerBookingListItem={
     startTime:string;
     endTime:string;
     status:BookingStatus;
+    canReschedule:boolean;
     serviceName:string;
     imageUrl:string | null;
     price:number;
@@ -141,7 +143,7 @@ export class BookingsService {
         .where('bk.customerId = :customerId', { customerId })
         .orderBy('bk.startTime', 'DESC')
         .getRawMany<
-            Omit<BookingListItem, 'price' | 'status'> & {
+            Omit<BookingListItem, 'price' | 'status' | 'canReschedule'> & {
                 price: string;
                 status: string;
             }
@@ -157,6 +159,7 @@ export class BookingsService {
                     : r.endTime < now
                       ? 'completed'
                       : 'upcoming',
+            canReschedule: r.status !== 'cancelled' && r.startTime >= now,
         }));
     }
 
@@ -539,7 +542,7 @@ export class BookingsService {
 
     async findForOwner(ownerId:number):Promise<OwnerBookingListItem[]>{
         const rows = await this.bookingRepo.query<
-        (Omit<OwnerBookingListItem, 'price' | 'status'> & { price: string; status: string })[]
+        (Omit<OwnerBookingListItem, 'price' | 'status' | 'canReschedule'> & { price: string; status: string })[]
     >(
         `SELECT
             bk.id AS "id",
@@ -567,6 +570,7 @@ export class BookingsService {
         ...r,
         price: Number(r.price),
         status: r.status === 'cancelled' ? 'cancelled' : r.endTime < now ? 'completed' : 'upcoming',
+        canReschedule: r.status !== 'cancelled' && r.startTime >= now,
     }));
     }
 
