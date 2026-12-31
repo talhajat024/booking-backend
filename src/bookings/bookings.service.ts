@@ -100,61 +100,16 @@ export class BookingsService {
     ) {}
 
     async create(customerId:number,dto:CreateBookingDto){
-
-        const service = await this.servicesService.findById(dto.serviceId);
-        if (!service || service.status !== 'active'){
-            throw new NotFoundException("Service not found");
-        }
-        const start = parseLocal(dto.startTime);
-        if(!start){
-            throw new BadRequestException("Invalid date ot time");
-        }
-        if (start.getTime() < nowLocal().getTime()) {
-            throw new BadRequestException("Cannot book a time in the past");
-        }
-        const end = new Date(start.getTime() + service.durationMinutes * 60_000);
-
-        // slot must stay within the same day
-        const sameDay = formatLocal(start).slice(0,10) === formatLocal(end).slice(0,10);
-      
-        const hours = await this.availabilityService.findByDay(service.businessId,start.getUTCDay());
-
-        if(!hours) throw new BadRequestException("Business is closed that day");
-
-        // TIME columns come back as "09:00:00", so slice to "HH:MM" for comparison
-        const startHM = formatLocal(start).slice(11,16);
-        const endHM = formatLocal(end).slice(11,16);
-        if(!sameDay || startHM < hours.startTime.slice(0,5) || endHM > hours.endTime.slice(0,5)){
-            throw new BadRequestException("Slot is outside working hours");
-        }
-        const toMin = (t:string)=> Number(t.slice(0,2)) * 60 + Number(t.slice(3,5));
-        const onGrid = (toMin(startHM) - toMin(hours.startTime)) % service.durationMinutes === 0;
-        if(!onGrid){
-            throw new BadRequestException("Start time must match an available slot");
-        }
-
+        const {service,startTime,endTime}= await this.resolveSlot(dto.serviceId, dto.startTime);
         const booking = this.bookingRepo.create({
-            customerId,
-            businessId:service.businessId,
-            serviceId:service.id,
-            startTime:formatLocal(start),
-            endTime:formatLocal(end),
-            status:"confirmed"
-        });
-
-        try
-        {
-            return await this.bookingRepo.save(booking);
-        }
-        catch(err)
-        {
-            const code = (err as { driverError?: { code?: string } }).driverError?.code;
-            if(code === '23P01') 
-            {
-                throw new ConflictException("The slot is already booked");
-            }
-            throw err;
-        }
+        customerId,
+        businessId: service.businessId,
+        serviceId: service.id,
+        startTime,
+        endTime,
+        status: 'confirmed',
+    });
+    return this.saveSlot(booking);
     }
 
     // findForCustomer(customerId: number) {
@@ -522,8 +477,21 @@ export class BookingsService {
 
     }
 
+    async reschedule(bookingId:number,user:{ sub: number; role: string },requested:string){
+        const booking = await this.findReschedulable(bookingId, user);
+        const { startTime, endTime } = await this.resolveSlot(booking.serviceId, requested);
+        booking.startTime = startTime;
+        booking.endTime = endTime;
+        return this.saveSlot(booking);
+    }
 
-    async getFreeSlots(serviceId: number, date:string){
+    async getRescheduleSlots(bookingId: number, user: { sub: number; role: string }, date: string) {
+    const booking = await this.findReschedulable(bookingId, user);
+    return this.getFreeSlots(booking.serviceId, date, booking.id);
+    }
+
+
+    async getFreeSlots(serviceId: number, date: string, excludeBookingId?: number) {
 
         if (!date) throw new BadRequestException('date is required (YYYY-MM-DD)');
         const service = await this.servicesService.findById(serviceId);
@@ -545,10 +513,11 @@ export class BookingsService {
         const step = service.durationMinutes;
 
         const booked = await this.bookingRepo.find({
-            where:{
+            where: {
                 businessId: service.businessId,
                 startTime: Between(`${date} 00:00:00`, `${date} 23:59:59`),
                 status: Not('cancelled'),
+                ...(excludeBookingId !== undefined && { id: Not(excludeBookingId) }),
             },
         });
 
@@ -599,6 +568,65 @@ export class BookingsService {
         price: Number(r.price),
         status: r.status === 'cancelled' ? 'cancelled' : r.endTime < now ? 'completed' : 'upcoming',
     }));
+    }
+
+    private async resolveSlot(serviceId:number,requested:string){
+        const service = await this.servicesService.findById(serviceId);
+        if (!service || service.status !== 'active') throw new NotFoundException('Service not found');
+
+        const start = parseLocal(requested);
+        if (!start) throw new BadRequestException('Invalid date or time');
+        if (start.getTime() < nowLocal().getTime()) {
+        throw new BadRequestException('Cannot book a time in the past');
+        }
+        const end = new Date(start.getTime() + service.durationMinutes * 60_000);
+        const hours = await this.availabilityService.findByDay(service.businessId, start.getUTCDay());
+        if (!hours) throw new BadRequestException('Business is closed that day');
+
+        const startTime = formatLocal(start);
+        const endTime = formatLocal(end);
+        const startHM = startTime.slice(11, 16);
+        const endHM = endTime.slice(11, 16);
+        const sameDay = startTime.slice(0, 10) === endTime.slice(0, 10);
+        if (!sameDay || startHM < hours.startTime.slice(0, 5) || endHM > hours.endTime.slice(0, 5)) {
+            throw new BadRequestException('Slot is outside working hours');
+        }
+
+        const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+        if ((toMin(startHM) - toMin(hours.startTime)) % service.durationMinutes !== 0) {
+            throw new BadRequestException('Start time must match an available slot');
+        }
+
+        return { service, startTime, endTime };
+
+    }
+
+    private async saveSlot(booking: Booking) {
+    try {
+        return await this.bookingRepo.save(booking);
+    } catch (err) {
+        const code = (err as { driverError?: { code?: string } }).driverError?.code;
+        if (code === '23P01') throw new ConflictException('The slot is already booked');
+        throw err;
+    }
+    }
+
+    private async findReschedulable(bookingId:number,user:{sub:number;role:string}){
+        const booking = await this.bookingRepo.findOne({where: { id: bookingId }});
+        if(!booking) throw new NotFoundException("Booking not found");
+
+        if(user.role === 'customer'){
+            if (booking.customerId !== user.sub) throw new ForbiddenException('Not your booking');
+        }
+        else{
+            await this.businessesService.assertOwner(booking.businessId, user.sub);
+        }
+
+        if (booking.status === 'cancelled') throw new ConflictException('Booking is cancelled');
+        if (booking.startTime < formatLocal(nowLocal())) {
+        throw new BadRequestException("Bookings that have started can't be rescheduled");
+        }
+        return booking;
     }
 
 }

@@ -7,6 +7,7 @@ import {BookingsService} from "./bookings.service";
 import {CreateBookingDto} from "./dto/create-booking.dto";
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { OwnerStatsDto } from './dto/owner-stats.dto';
+import { RescheduleBookingDto } from './dto/reschedule-booking.dto';
 
 @Controller('bookings')
 export class BookingsController {
@@ -85,4 +86,25 @@ export class BookingsController {
     ownerList(@Req() req: AuthRequest) {
         return this.bookingsService.findForOwner(req.user.sub);
     }
+
+    @Patch(':id/reschedule')
+    @UseGuards(AuthGuard)
+    reschedule(
+      @Req() req: AuthRequest,
+      @Param('id', ParseIntPipe) id: number,
+      @Body() dto: RescheduleBookingDto,
+    ) {
+      return this.bookingsService.reschedule(id, req.user, dto.startTime);
+    }
+
+    @Get(':id/reschedule-slots')
+    @UseGuards(AuthGuard)
+    rescheduleSlots(
+      @Req() req: AuthRequest,
+      @Param('id', ParseIntPipe) id: number,
+      @Query('date') date: string,
+    ) {
+      return this.bookingsService.getRescheduleSlots(id, req.user, date);
+    }
+    
 }
