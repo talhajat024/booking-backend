@@ -107,19 +107,14 @@ export class BookingsService {
         customerId,
         businessId: service.businessId,
         serviceId: service.id,
+        price: service.price,
+        priceUnit: service.priceUnit,
         startTime,
         endTime,
         status: 'confirmed',
     });
     return this.saveSlot(booking);
     }
-
-    // findForCustomer(customerId: number) {
-    //      return this.bookingRepo.find({
-    //         where: { customerId },
-    //         order: { startTime: 'ASC' },
-    //      });
-    // }
 
     async findForCustomer(customerId: number): Promise<BookingListItem[]> {
         const rows = await this.bookingRepo
@@ -132,8 +127,8 @@ export class BookingsService {
         .addSelect('bk.status', 'status')
         .addSelect('s.id', 'serviceId')
         .addSelect('s.name', 'serviceName')
-        .addSelect('s.price', 'price')
-        .addSelect('s.priceUnit', 'priceUnit')
+        .addSelect('bk.price', 'price')
+        .addSelect('bk.priceUnit', 'priceUnit')
         .addSelect('s.imageUrl', 'imageUrl')
         .addSelect('b.id', 'businessId')
         .addSelect('b.name', 'businessName')
@@ -211,8 +206,8 @@ export class BookingsService {
             COUNT(*) FILTER (WHERE bk.start_time >= $4::timestamp AND bk.start_time < $2::timestamp) AS "prevBookings",
             COUNT(DISTINCT bk.customer_id) FILTER (WHERE bk.start_time >= $2::timestamp AND bk.start_time < $3::timestamp) AS "curCustomers",
             COUNT(DISTINCT bk.customer_id) FILTER (WHERE bk.start_time >= $4::timestamp AND bk.start_time < $2::timestamp) AS "prevCustomers",
-            COALESCE(SUM(s.price) FILTER (WHERE bk.start_time >= $2::timestamp AND bk.start_time < $3::timestamp AND bk.end_time < $5::timestamp), 0) AS "curEarnings",
-            COALESCE(SUM(s.price) FILTER (WHERE bk.start_time >= $4::timestamp AND bk.start_time < $2::timestamp AND bk.end_time < $5::timestamp), 0) AS "prevEarnings",
+            COALESCE(SUM(bk.price) FILTER (WHERE bk.start_time >= $2::timestamp AND bk.start_time < $3::timestamp AND bk.end_time < $5::timestamp), 0) AS "curEarnings",
+            COALESCE(SUM(bk.price) FILTER (WHERE bk.start_time >= $4::timestamp AND bk.start_time < $2::timestamp AND bk.end_time < $5::timestamp), 0) AS "prevEarnings",
             COUNT(*) FILTER (WHERE bk.end_time >= $5::timestamp) AS "upcoming"
          FROM bookings bk
          JOIN businesses b ON b.id = bk.business_id
@@ -302,7 +297,7 @@ export class BookingsService {
             SELECT
                 FLOOR(EXTRACT(EPOCH FROM (bk.start_time - $2::timestamp)) / ($7::int * 86400))::int AS i,
                 COUNT(*) AS bookings,
-                COALESCE(SUM(s.price) FILTER (WHERE bk.end_time < $5::timestamp), 0) AS earnings,
+                COALESCE(SUM(bk.price) FILTER (WHERE bk.end_time < $5::timestamp), 0) AS earnings,
                 COUNT(DISTINCT bk.customer_id) AS customers
             FROM bookings bk
             JOIN businesses b ON b.id = bk.business_id
@@ -552,7 +547,7 @@ export class BookingsService {
             bk.cancellation_reason AS "cancellationReason",
             s.name AS "serviceName",
             s.image_url AS "imageUrl",
-            s.price AS "price",
+            bk.price AS "price",
             u.name AS "customerName",
             b.name AS "businessName",
             b.city AS "businessCity"

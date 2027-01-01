@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import type { PriceUnit } from '../services/price-unit';
 
 @Entity('bookings')
 export class Booking{
@@ -26,6 +27,18 @@ export class Booking{
 
     @Column({ type: 'varchar', length: 500, name: 'cancellation_reason', nullable: true })
     cancellationReason: string | null;
+
+    // Postgres returns NUMERIC as a string, so convert it back
+    @Column({
+        type: 'numeric',
+        precision: 10,
+        scale: 2,
+        transformer: { to: (v: number) => v, from: (v: string) => parseFloat(v) },
+    })
+    price: number;
+
+    @Column({ type: 'varchar', length: 20, name: 'price_unit' })
+    priceUnit: PriceUnit;
 
     @CreateDateColumn({name:'created_at'})
     createdAt:Date;

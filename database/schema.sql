@@ -68,6 +68,9 @@ CREATE TABLE bookings (
   end_time TIMESTAMP NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
   cancellation_reason VARCHAR(500),
+  price NUMERIC(10, 2) NOT NULL,
+  price_unit VARCHAR(20) NOT NULL
+    CHECK (price_unit IN ('hour', 'project', 'session', 'visit')),
   created_at TIMESTAMP DEFAULT NOW(),
   CHECK (end_time > start_time),
   CONSTRAINT no_overlapping_bookings
