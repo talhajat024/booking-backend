@@ -32,6 +32,7 @@ export type ServiceListItem={
     avgRating: number | null;
     reviewCount: number;
     imageUrl: string | null;
+    description?: string | null;
     businessDescription?: string | null;
 }
 
@@ -201,6 +202,7 @@ export class ServicesService {
         .innerJoin(Business,'b','b.id = s.businessId')
         .select('s.id','id')
         .addSelect('s.name', 'name')
+        .addSelect('s.description', 'description')
         .addSelect('s.durationMinutes', 'durationMinutes')
         .addSelect('s.price', 'price')
         .addSelect('s.priceUnit', 'priceUnit')

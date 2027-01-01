@@ -4,6 +4,7 @@ import type { PriceUnit } from '../price-unit';
 
 export class CreateServiceDto{
     @IsNotEmpty()
+    @MaxLength(150)
     name:string;
 
     @IsInt()
