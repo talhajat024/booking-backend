@@ -27,9 +27,7 @@ export class BusinessesService {
 
     async update(businessId:number,ownerId:number,dto:UpdateBusinessDto){
       const business = await this.assertOwner(businessId,ownerId);
-      console.log("mutated object is:",business," and mutating object is:",dto);
       Object.assign(business,dto);
-      console.log(business);
       return this.businesses.save(business);
     }
 }

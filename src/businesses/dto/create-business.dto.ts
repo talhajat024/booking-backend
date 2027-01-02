@@ -3,11 +3,15 @@ import { BUSINESS_CATEGORIES } from '../business-category';
 import type { BusinessCategory } from '../business-category';
 
 export class CreateBusinessDto {
+
+  @IsString()
   @IsNotEmpty()
+  @MaxLength(150)
   name: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   description?: string;
 
   @IsOptional()
